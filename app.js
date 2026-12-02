@@ -128,11 +128,11 @@ function searchable(row) {return [...Object.values(row),residentialProximityLabe
 function labelLocationCount(n) {return n.toLocaleString('en-US');}
 
 function setTab(tab){
-  if(!['map','renovation','improvement','typology','taxonomy','tenant','available'].includes(tab))return;
-  if(tab!==activeTab){closeImprovementModal(false);closeTenantGuideModal(false);}
+  if(!['map','renovation','improvement','typology','taxonomy','tenant','available','parking'].includes(tab))return;
+  if(tab!==activeTab){closeImprovementModal(false);closeTenantGuideModal(false);closeParkingModal(false);}
   if(activeTab!==tab)disposeCardMaps();
   activeTab=tab;
-  for(const name of ['map','renovation','improvement','typology','taxonomy','tenant','available'])$('page-'+name).hidden=name!==tab;
+  for(const name of ['map','renovation','improvement','typology','taxonomy','tenant','available','parking'])$('page-'+name).hidden=name!==tab;
   document.querySelectorAll('[data-tab]').forEach(btn=>{
     const active=btn.dataset.tab===tab;
     btn.classList.toggle('active',active);
@@ -145,6 +145,7 @@ function setTab(tab){
   if(tab==='taxonomy')renderTaxonomy();
   if(tab==='tenant')renderTenantMix();
   if(tab==='available')renderAvailableSpace();
+  if(tab==='parking')renderParking();
 }
 function fillOwnerFilters(){
   for(const id of ['reno-owner-filter','tax-owner-filter','mix-owner-filter']){
@@ -329,9 +330,10 @@ function previewFigure(url,caption) {
   figure.appendChild(preview);figure.appendChild(label);return figure;
 }
 function openLightbox(url,caption) {
+  if($('parking-modal')?.open)$('parking-modal').appendChild($('lightbox'));
   $('lightbox-img').src=url; $('lightbox-img').alt=caption; $('lightbox-caption').textContent=caption; $('lightbox').hidden=false;
 }
-function closeLightbox(){$('lightbox').hidden=true; $('lightbox-img').src='';}
+function closeLightbox(){$('lightbox').hidden=true; $('lightbox-img').src='';if($('lightbox').parentElement===$('parking-modal'))document.body.appendChild($('lightbox'));}
 async function addMediaToCard(card,row,serial) {
   const fieldPairs=[
     ['renovation before','renovation after'],
@@ -1112,6 +1114,7 @@ function paintHeader(){
   $('typology-total').textContent=$('tab-typology-count').textContent;
   $('tab-available-count').textContent=labelLocationCount(propertyRows.filter(row=>str(row.Available)).length);
   $('available-total').textContent=$('tab-available-count').textContent;
+  $('tab-parking-count').textContent=$('parking-total').textContent=labelLocationCount(parkingStudyRows().length);
 }
 
 function fetchText(path) {
@@ -1146,6 +1149,7 @@ function applyCSVText(csvText,force=false){
     if(activeTab==='taxonomy')renderTaxonomy();
     if(activeTab==='tenant'){renderTenantMix();renderTenantGuideModal();}
     if(activeTab==='available')renderAvailableSpace();
+    if(activeTab==='parking')renderParking();
   }
   paintHeader();
   $('error-notice').hidden=true;
@@ -1198,6 +1202,7 @@ function initFrozenHeaders(){
 }
 
 function init(){
+  initParking();
   initFrozenHeaders();
   fillOwnerFilters();
   $('csv-file-button').hidden=window.location.protocol!=='file:';
@@ -1259,11 +1264,210 @@ function init(){
   $('typology-without').addEventListener('change',renderPropertyTypology);
   $('lightbox-close').addEventListener('click',closeLightbox);
   $('lightbox').addEventListener('click',e=>{if(e.target===$('lightbox'))closeLightbox();});
-  document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!$('lightbox').hidden)closeLightbox();else if(!$('tenant-guide-modal').open)closeImprovementModal();}});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!$('lightbox').hidden){e.preventDefault();closeLightbox();}else if(!$('tenant-guide-modal').open)closeImprovementModal();}});
   ensureMap();reloadData();
   setInterval(()=>{if(!document.hidden)reloadData();},CONFIG.refreshMilliseconds);
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)reloadData();});
   window.addEventListener('focus',()=>reloadData());
+}
+
+
+// ===== 08 / Parking & Infill Development Potential =====
+// Preserve the uploaded CSV as the single source of truth; N/A is distinct from zero.
+function parkingNumber(value){
+  const raw=str(value);
+  if(!raw||!/^[+-]?(?:\d+(?:,\d{3})*(?:\.\d+)?|\.\d+)$/.test(raw))return null;
+  const n=Number(raw.replaceAll(',',''));
+  return Number.isFinite(n)?n:null;
+}
+function parkingStudyRows(){
+  // Match Tab 02's No improvement cohort, regardless of current Tab 02 filters.
+  return propertyRows.filter(row=>renovationCategory(row.Renovation)==='no'&&normOwner(row.Property_Ownership_Type)!=='Unknown');
+}
+function parkingRecord(row){
+  const read=k=>parkingNumber(row[k]);
+  const existing=read('Existing_Parking_Spaces'),existingRatio=read('Existing_Parking_Ratio'),requiredRatio=read('Zoning_Required_Parking_Ratio');
+  const required=read('Estimated_Required_Parking_Spaces'),surplus=read('Estimated_Surplus_Parking_Spaces');
+  const assessed=existing!==null&&existingRatio!==null&&requiredRatio!==null&&required!==null&&surplus!==null;
+  const record={row,existing,existingRatio,requiredRatio,required:assessed?required:null,surplus:assessed?surplus:null,gla:read('Total_GLA_SF'),status:!assessed?'na':surplus>0?'surplus':surplus<0?'below':'equal'};
+  const infillAreas=parkingInfillAreas(record);
+  return {...record,infillAreas,area:infillAreas?.retail??null};
+}
+// Optional CSV field: manually assigned, never inferred from parking capacity.
+const INFILL_TYPES=[{key:'pad',label:'Pad-Site Development'},{key:'end',label:'End-Cap Expansion'},{key:'side',label:'Side-Lot Infill'}];
+function infillKind(row){
+  const val=str(row.Infill_Development_Type).toLowerCase().replace(/[-_]+/g,' ').replace(/\s+/g,' ');
+  if(['pad site development','pad site'].includes(val))return 'pad';
+  if(['end cap expansion','end cap'].includes(val))return 'end';
+  if(['side lot infill','side lot'].includes(val))return 'side';
+  if(['no infill potential','not applicable','n/a','na','none'].includes(val))return 'none';
+  return 'unassigned';
+}
+function infillLabel(row){return INFILL_TYPES.find(t=>t.key===infillKind(row))?.label||(infillKind(row)==='none'?'No infill potential / not applicable':'Not yet classified');}
+function parkingSeparateOwner(row){return ['N2','OSJL121'].includes(rowId(row));}
+const PARKING_STATUS={surplus:'Above benchmark',below:'Below benchmark',equal:'At benchmark',na:'Not assessed'};
+const parkingFmt=(v,dec=0)=>v===null?'N/A':v.toLocaleString('en-US',{minimumFractionDigits:dec,maximumFractionDigits:dec});
+const parkingSigned=v=>v===null?'N/A':(v>0?'+':'')+parkingFmt(v);
+const parkingCardId=row=>'parking-property-'+encodeURIComponent(rowId(row));
+let parkingShowAll=false;
+function parkingCompare(a,b,key){
+  if(key!=='city'){
+    const field=key==='existing'?'existingRatio':key==='required'?'requiredRatio':key;
+    const av=a[field],bv=b[field];
+    if(av===null&&bv!==null)return 1;if(bv===null&&av!==null)return -1;
+    if(av!==null&&bv!==null&&av!==bv)return bv-av;
+  }
+  return displayTitle(a.row).localeCompare(displayTitle(b.row))||rowId(a.row).localeCompare(rowId(b.row));
+}
+function parkingJumpButton(row,extra=''){
+  return `<button type="button" class="parking-jump ${extra}" aria-haspopup="dialog" data-parking-jump="${escapeHTML(parkingCardId(row))}">${escapeHTML(displayTitle(row))}</button>`;
+}
+function parkingOverview(records){
+  const counts={surplus:0,below:0,equal:0,na:0};records.forEach(d=>counts[d.status]++);
+  const n=records.length;
+  const separate=records.filter(d=>d.status==='na'&&parkingSeparateOwner(d.row));
+  const stats=[['Properties in study',n,'total'],['Above zoning benchmark',counts.surplus,'surplus'],['Below zoning benchmark',counts.below,'below'],...(counts.equal?[['At zoning benchmark',counts.equal,'equal']]:[]),['Not assessed',counts.na,'na']];
+  $('parking-overview').innerHTML=`<div class="parking-kpis">${stats.map(([label,value,key])=>`<div class="parking-kpi parking-kpi-${key}"><span>${label}</span><strong>${parkingFmt(value)}</strong><small>${key==='total'?'No observed improvement':n?(value/n*100).toFixed(1)+'% of study cohort':'—'}</small></div>`).join('')}</div><div class="parking-distribution" role="img" aria-label="${counts.surplus} above, ${counts.below} below, ${counts.equal} at benchmark, ${counts.na} not assessed">${Object.entries(counts).filter(([,v])=>v>0).map(([k,v])=>`<div class="parking-dist-${k}" style="width:${v/n*100}%" title="${PARKING_STATUS[k]}: ${v}">${v}</div>`).join('')}</div><div class="parking-legend">${Object.entries(counts).filter(([k,v])=>k!=='equal'||v>0).map(([k,v])=>`<span><i class="parking-dist-${k}"></i>${PARKING_STATUS[k]}${k==='na'&&separate.length?` (${separate.length===counts.na?'':'For '+separate.length+' of '+counts.na+' properties, '}OSJL owns the building, while the surrounding parking lot is owned by a third party.)`:''}</span>`).join('')}</div>`;
+}
+function parkingRatioBar(label,value,max,kind){
+  return `<span class="parking-ratio-line" aria-label="${label}: ${parkingFmt(value,2)}"><span>${label}</span><span class="parking-track">${value===null?'':`<i class="parking-color-${kind}" style="width:${Math.max(0,value/max*100)}%"></i>`}</span><b>${parkingFmt(value,2)}</b></span>`;
+}
+function parkingZoningSource(row){
+  const requirement=str(row.Zoning_Original_Parking_Requirement);
+  const source=str(row.Zoning_Parking_Source_URL);
+  const valid=/^https?:\/\//i.test(source);
+  const unverified=/^UNVERIFIED\b/i.test(requirement);
+  if(!requirement&&!valid)return '';
+  return `<div class="parking-zoning-reference${unverified?' parking-zoning-unverified':''}">${requirement?`<p>${escapeHTML(requirement)}</p>`:''}${valid?`<a href="${escapeHTML(source)}" target="_blank" rel="noopener noreferrer">${unverified?'Municipal ordinance archive (verification pending)':'Zoning source'} ↗</a>`:''}</div>`;
+}
+function parkingMetric(label,value,extra=''){
+  return `<div class="parking-metric ${extra}"><span>${escapeHTML(label)}</span><strong>${escapeHTML(value)}</strong></div>`;
+}
+// Research caveats from the prior review; no override of the user's benchmark values.
+function parkingSiteCaveat(row){
+  const notes={N2:'OSJL owns the building only; the surrounding parking lot is under separate ownership. Excluded from parking-based infill assessment.',N3:'Historical site-specific parking variance: the standard benchmark does not represent the approved parking count. Employee parking may also be required.',OSJL107:'The zoning benchmark is based on sales area; storage area is subject to a different standard.',OSJL137:'Shopping-center benchmark is provisional; confirm the zoning district and approved use classification.',OSJL145:'Benchmark is provisional and based on a historical site plan; confirm the current ordinance.',OSJL072:'The benchmark uses net floor area rather than GLA.',OSJL121:'OSJL owns the building only; the surrounding parking lot is under separate ownership. Excluded from parking-based infill assessment.',OSJL134:'Confirm retail versus shopping-center classification and the matching parcel / parking scope.',OSJL096:'No recorded minimum parking requirement; retain operational parking. This is a preliminary scenario estimate, not a development proposal.',OSJL149:'Confirm standalone retail versus shopping-center classification and the parking / GLA scope.',OSJL074:'The ordinance also contains a fixed base parking requirement; the ratio-only model is approximate.',OSJL156:'Confirm actual municipal jurisdiction and applicable current parking standard.',OSJL165:'The benchmark is based on retail sales area rather than total GLA.'};
+  return notes[rowId(row)]||'';
+}
+function parkingPropertyCard(d,modal=false){
+  const {row}=d,loc=displayTitle(row),addr=shortAddress(row),lat=Number(row.Latitude),lng=Number(row.Longitude);
+  const valid=str(row.Latitude)&&str(row.Longitude)&&Number.isFinite(lat)&&Number.isFinite(lng)&&Math.abs(lat)<=90&&Math.abs(lng)<=180;
+  const sat=valid?`<div class="card-satellite-map parking-satellite" data-lat="${lat}" data-lng="${lng}" data-zoom="${modal?17:16}" role="region" aria-label="Satellite map of ${escapeHTML(loc)}"></div>`:'<div class="parking-satellite parking-map-missing">Satellite coordinates unavailable</div>';
+  const note=parkingSiteCaveat(row),area=d.area===null?'N/A':parkingFmt(d.area)+' SF';
+  return `<article ${modal?'':`id="${escapeHTML(parkingCardId(row))}"`} class="parking-property-card" tabindex="-1">${sat}<div class="parking-card-body"><div class="parking-card-top"><span class="classification-id">${escapeHTML(rowId(row))}</span><span class="parking-status parking-status-${d.status}">${PARKING_STATUS[d.status]}</span></div><h4>${escapeHTML(loc)}</h4><p class="parking-address">${escapeHTML(addr)}</p><div class="classification-tags">${str(row.Property_Typology)?classificationChip(row.Property_Typology,'scope'):''}${str(row.Tenant_Mix_Type)?classificationChip(row.Tenant_Mix_Type,'mix'):''}${residentialProximityBadge(row)}${classificationChip(infillLabel(row),'scope')}</div><div class="parking-card-metrics">${parkingMetric('Total GLA',d.gla===null?'N/A':parkingFmt(d.gla,Number.isInteger(d.gla)?0:2)+' SF')}${parkingMetric('Existing spaces',parkingFmt(d.existing))}${parkingMetric('Existing ratio',parkingFmt(d.existingRatio,2))}${parkingMetric('Zoning ratio',parkingFmt(d.requiredRatio,2))}${parkingMetric('Est. required spaces',parkingFmt(d.required))}${parkingMetric('Est. surplus spaces',parkingSigned(d.surplus),'parking-metric-'+d.status)}</div><div class="parking-card-area"><span>ESTIMATED ADDITIONAL RETAIL AREA (60% SCENARIO)</span><strong>${area}</strong></div>${note?`<p class="parking-site-note">${escapeHTML(note)}</p>`:''}<details class="parking-card-more" ${modal?'open':''}><summary>More property information</summary><dl class="classification-detail-list">${(modal?[['Property_Ownership_Type','Ownership type'],['Ownership_Scope','Ownership scope'],['Property_Typology','Property typology'],...PORTFOLIO_FIELDS,['Renovation','Renovation'],['Record_Type','Record type'],['Store_ID','Store ID'],['Property_Record_ID','Property record ID'],['Portfolio_Group','Portfolio group'],['Residential_Cluster_Proximity','Residential proximity']]:[['Property_Ownership_Type','Ownership type'],['Ownership_Scope','Ownership scope'],['Retail_Center_Type','Retail center layout'],['Tenants','Tenants'],['Land_Area_Acres','Land area','acres'],['Renovation','Renovation']]).filter(([k])=>str(row[k])).map(([k,l,f])=>`<div class="classification-detail-field"><dt>${escapeHTML(l)}</dt><dd>${escapeHTML(formatted(row[k],f))}</dd></div>`).join('')}</dl>${modal?`<div class="card-media-slot"></div><div class="classification-links">${[['Acquisition_Source_URL','Acquisition source'],['Secondary_Source_URL','Secondary source']].filter(([k])=>/^https?:\/\//i.test(str(row[k]))).map(([k,l])=>`<a href="${escapeHTML(row[k])}" target="_blank" rel="noopener noreferrer">${escapeHTML(l)} ↗</a>`).join('')}</div>`:''}</details><a class="parking-map-link" href="${escapeHTML(safeLink(addr,row))}" target="_blank" rel="noopener noreferrer">Open in Google Maps ↗</a></div></article>`;
+}
+// Section 03: a gross surplus parking area equivalent and a conservative
+// single-story retail scenario, derived from the existing CSV metrics.
+const INFILL_PARKING_AREA_PER_SPACE=300;
+const INFILL_PLANNING_FACTOR=0.60;
+function parkingInfillAreas(d){
+  if(!Number.isFinite(d.surplus)||!Number.isFinite(d.requiredRatio)||d.requiredRatio<0)return null;
+  const total=Math.max(0,d.surplus)*INFILL_PARKING_AREA_PER_SPACE;
+  const retail=Math.floor(total/(1+d.requiredRatio*INFILL_PARKING_AREA_PER_SPACE/1000)*INFILL_PLANNING_FACTOR);
+  return {total,retail,remaining:total-retail};
+}
+let parkingRankingObserver=null;
+function fitParkingRankLabels(plot){
+  // Keep the bar widths truthful; move both labels below if either segment
+  // is too narrow to hold its number, rather than forcing a minimum width.
+  const parts=[...plot.querySelectorAll('.parking-area-segment')];
+  const fits=parts.every(part=>part.clientWidth>=part.querySelector('span').scrollWidth+12);
+  plot.classList.toggle('parking-area-labels-inside',fits);
+}
+function renderParkingRanking(records){
+  if(parkingRankingObserver){parkingRankingObserver.disconnect();parkingRankingObserver=null;}
+  const ranked=records
+    .filter(d=>d.infillAreas&&d.infillAreas.total>0)
+    .sort((a,b)=>b.infillAreas.retail-a.infillAreas.retail||parkingCompare(a,b,'area'));
+  const visible=parkingShowAll?ranked:ranked.slice(0,10);
+  const max=Math.max(1,...ranked.map(d=>d.infillAreas.total));
+  const target=$('parking-ranking');
+  target.innerHTML=visible.length?visible.map((d,i)=>{
+    const {total,retail,remaining}=d.infillAreas;
+    const label=`${displayTitle(d.row)}: estimated retail area ${parkingFmt(retail)} SF; remaining area equivalent ${parkingFmt(remaining)} SF; total surplus parking area equivalent ${parkingFmt(total)} SF`;
+    return `<div class="parking-rank-row parking-area-rank-row"><span class="parking-rank-number">${String(i+1).padStart(2,'0')}</span>${parkingJumpButton(d.row)}<div class="parking-area-plot" role="img" aria-label="${escapeHTML(label)}"><div class="parking-area-scale" aria-hidden="true"><div class="parking-area-bar" style="width:${total/max*100}%"><div class="parking-area-segment parking-area-retail" style="width:${retail/total*100}%"><span>${parkingFmt(retail)} SF</span></div><div class="parking-area-segment parking-area-remaining" style="width:${remaining/total*100}%"><span>${parkingFmt(remaining)} SF</span></div></div></div><div class="parking-area-label-fallback" aria-hidden="true"><span class="parking-area-fallback-retail"><i></i>${parkingFmt(retail)} SF</span><span class="parking-area-fallback-remaining"><i></i>${parkingFmt(remaining)} SF</span></div></div><strong title="Total surplus parking area equivalent">${parkingFmt(total)} SF</strong></div>`;
+  }).join(''):'<div class="empty-state">No positive surplus area estimates for the selected properties.</div>';
+  const plots=[...target.querySelectorAll('.parking-area-plot')];
+  plots.forEach(fitParkingRankLabels);
+  if('ResizeObserver' in window){
+    parkingRankingObserver=new ResizeObserver(entries=>entries.forEach(entry=>fitParkingRankLabels(entry.target)));
+    plots.forEach(plot=>parkingRankingObserver.observe(plot));
+  }
+  const toggle=$('parking-ranking-toggle');toggle.hidden=ranked.length<=10;toggle.textContent=parkingShowAll?'Show top 10':`Show all ${ranked.length} ranked properties`;toggle.setAttribute('aria-expanded',String(parkingShowAll));
+}
+function parkingFiltered(records){
+  const query=$('parking-search').value.trim().toLowerCase(),filter=$('parking-filter').value,sort=$('parking-sort').value;
+  return records.filter(d=>(!query||searchable(d.row).includes(query))&&(filter==='all'||d.status===filter)).sort((a,b)=>parkingCompare(a,b,sort));
+}
+function renderParking(){
+  const records=parkingStudyRows().map(parkingRecord),filtered=parkingFiltered(records);
+  $('parking-total').textContent=$('tab-parking-count').textContent=labelLocationCount(records.length);
+  parkingOverview(records);$('parking-visible').textContent=`${filtered.length} of ${records.length} properties shown`;
+  const max=Math.max(1,...records.flatMap(d=>[d.existingRatio??0,d.requiredRatio??0]));
+  $('parking-comparison').innerHTML=filtered.length?filtered.map(d=>`<article class="parking-comparison-item" data-parking-open="${escapeHTML(rowId(d.row))}"><button type="button" class="parking-comparison-trigger" aria-haspopup="dialog" aria-label="View property details for ${escapeHTML(displayTitle(d.row))}"><span class="parking-comparison-head"><strong class="parking-jump">${escapeHTML(displayTitle(d.row))} <span class="parking-open-indicator" aria-hidden="true">↗</span></strong><span class="parking-status parking-status-${d.status}">${d.surplus===null?'Not assessed':parkingSigned(d.surplus)+' spaces'}</span></span>${parkingRatioBar('Existing',d.existingRatio,max,'existing')}${parkingRatioBar('Zoning',d.requiredRatio,max,'required')}</button>${parkingZoningSource(d.row)}</article>`).join(''):'<div class="empty-state">No matching properties.</div>';
+  renderParkingRanking(filtered);renderParkingPropertyGroups(filtered);
+  if($('parking-modal').open){const row=records.find(d=>rowId(d.row)===parkingModalId);if(row)renderParkingModal(row);else closeParkingModal();}
+}
+function renderParkingPropertyGroups(filtered){
+  const filter=$('parking-infill-filter').value;
+  const groups=INFILL_TYPES;
+  const grouped=groups.map(g=>({...g,records:filtered.filter(d=>infillKind(d.row)===g.key)}));
+  for(const g of grouped.slice(0,3))$('infill-count-'+g.key).textContent=`${g.records.length} ${g.records.length===1?'property':'properties'}`;
+  document.querySelectorAll('.parking-strategy').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.infill===filter)));
+  const visible=grouped.filter(g=>filter==='all'||filter===g.key);
+  $('parking-infill-visible').textContent=`${visible.reduce((n,g)=>n+g.records.length,0)} properties shown`;
+  disposeCardMaps();
+  const cardsFor=g=>g.records.length?g.records.map(d=>parkingPropertyCard(d)).join(''):'<div class="empty-state">No properties assigned to this category.</div>';
+  const columns=grouped.slice(0,3);
+  $('parking-strategy-columns').hidden=!columns.some(g=>filter==='all'||filter===g.key);
+  $('parking-strategy-columns').classList.toggle('parking-single-strategy',columns.some(g=>filter===g.key));
+  for(const g of columns){
+    const column=document.querySelector(`[data-infill-column="${g.key}"]`),show=filter==='all'||filter===g.key;
+    column.hidden=!show;
+    $('infill-stack-'+g.key).innerHTML=show?cardsFor(g):'';
+  }
+  if(typeof L==='undefined')$('parking-cards').querySelectorAll('.parking-satellite[data-lat]').forEach(el=>{el.textContent='Satellite map unavailable. Use the Google Maps link below.';el.classList.add('parking-map-missing');});
+  observeCardSatellites('page-parking');
+}
+let parkingModalId=null,parkingModalFocus=null,parkingModalMaps=[];
+function renderParkingModal(d){
+  parkingModalMaps.forEach(m=>m.remove());parkingModalMaps=[];
+  $('parking-modal-title').textContent=displayTitle(d.row);
+  const body=$('parking-modal-content');body.innerHTML=parkingPropertyCard(d,true);
+  const card=body.querySelector('.parking-property-card'),sat=card.querySelector('.card-satellite-map');
+  if(sat){if(typeof L==='undefined'){sat.textContent='Satellite map unavailable. Use the Google Maps link below.';sat.classList.add('parking-map-missing');}else mountCardSatellite(sat,parkingModalMaps);}
+  addMediaToCard(card,d.row,renderSerial).catch(e=>console.warn('Parking property media:',e));
+}
+function openParkingModal(row,trigger){
+  if(!row)return;
+  const dialog=$('parking-modal');if(dialog.open)return;
+  parkingModalId=rowId(row);parkingModalFocus=trigger;
+  dialog.showModal();document.body.classList.add('parking-modal-open');
+  renderParkingModal(parkingRecord(row));$('parking-modal-content').scrollTop=0;$('parking-modal-close').focus();
+}
+function closeParkingModal(restoreFocus=true){
+  const dialog=$('parking-modal');if(!dialog?.open)return;
+  if(!$('lightbox').hidden&&$('lightbox').parentElement===dialog)closeLightbox();
+  dialog.close();parkingModalMaps.forEach(m=>m.remove());parkingModalMaps=[];
+  $('parking-modal-content').replaceChildren();document.body.classList.remove('parking-modal-open');
+  if(restoreFocus&&parkingModalFocus?.isConnected)parkingModalFocus.focus({preventScroll:true});
+  parkingModalId=null;parkingModalFocus=null;
+}
+function initParking(){
+  for(const [id,event] of [['parking-search','input'],['parking-filter','change'],['parking-sort','change']])$(id).addEventListener(event,renderParking);
+  $('parking-ranking-toggle').addEventListener('click',()=>{parkingShowAll=!parkingShowAll;renderParkingRanking(parkingFiltered(parkingStudyRows().map(parkingRecord)));});
+  const updateGroups=()=>renderParkingPropertyGroups(parkingFiltered(parkingStudyRows().map(parkingRecord)));
+  $('parking-infill-filter').addEventListener('change',updateGroups);
+  $('page-parking').addEventListener('click',event=>{
+    const strategy=event.target.closest('[data-infill]');if(strategy){const select=$('parking-infill-filter');select.value=select.value===strategy.dataset.infill?'all':strategy.dataset.infill;updateGroups();return;}
+    if(event.target.closest('.parking-zoning-reference a'))return;
+    const opener=event.target.closest('[data-parking-open]');if(opener){openParkingModal(propertyRows.find(r=>rowId(r)===opener.dataset.parkingOpen),opener);return;}
+    const button=event.target.closest('[data-parking-jump]');if(!button)return;
+    // Ranking links open the same full record even if the infill-only filter hides its card.
+    openParkingModal(propertyRows.find(r=>parkingCardId(r)===button.dataset.parkingJump),button);
+  });
+  const dialog=$('parking-modal');$('parking-modal-close').addEventListener('click',()=>closeParkingModal());
+  dialog.addEventListener('cancel',event=>{event.preventDefault();closeParkingModal();});
+  dialog.addEventListener('click',event=>{if(event.target!==dialog)return;const r=dialog.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)closeParkingModal();});
 }
 
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
