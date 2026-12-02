@@ -1281,8 +1281,8 @@ function parkingNumber(value){
   return Number.isFinite(n)?n:null;
 }
 function parkingStudyRows(){
-  // Match Tab 02's No improvement cohort, regardless of current Tab 02 filters.
-  return propertyRows.filter(row=>renovationCategory(row.Renovation)==='no'&&normOwner(row.Property_Ownership_Type)!=='Unknown');
+  // Match Tab 02's OSJL-owned No improvement cohort, regardless of current Tab 02 filters.
+  return propertyRows.filter(row=>renovationCategory(row.Renovation)==='no'&&isOwned(row.Property_Ownership_Type));
 }
 function parkingRecord(row){
   const read=k=>parkingNumber(row[k]);
@@ -1329,8 +1329,26 @@ function parkingOverview(records){
   const stats=[['Properties in study',n,'total'],['Above zoning benchmark',counts.surplus,'surplus'],['Below zoning benchmark',counts.below,'below'],...(counts.equal?[['At zoning benchmark',counts.equal,'equal']]:[]),['Not assessed',counts.na,'na']];
   $('parking-overview').innerHTML=`<div class="parking-kpis">${stats.map(([label,value,key])=>`<div class="parking-kpi parking-kpi-${key}"><span>${label}</span><strong>${parkingFmt(value)}</strong><small>${key==='total'?'No observed improvement':n?(value/n*100).toFixed(1)+'% of study cohort':'—'}</small></div>`).join('')}</div><div class="parking-distribution" role="img" aria-label="${counts.surplus} above, ${counts.below} below, ${counts.equal} at benchmark, ${counts.na} not assessed">${Object.entries(counts).filter(([,v])=>v>0).map(([k,v])=>`<div class="parking-dist-${k}" style="width:${v/n*100}%" title="${PARKING_STATUS[k]}: ${v}">${v}</div>`).join('')}</div><div class="parking-legend">${Object.entries(counts).filter(([k,v])=>k!=='equal'||v>0).map(([k,v])=>`<span><i class="parking-dist-${k}"></i>${PARKING_STATUS[k]}${k==='na'&&separate.length?` (${separate.length===counts.na?'':'For '+separate.length+' of '+counts.na+' properties, '}OSJL owns the building, while the surrounding parking lot is owned by a third party.)`:''}</span>`).join('')}</div>`;
 }
-function parkingRatioBar(label,value,max,kind){
-  return `<span class="parking-ratio-line" aria-label="${label}: ${parkingFmt(value,2)}"><span>${label}</span><span class="parking-track">${value===null?'':`<i class="parking-color-${kind}" style="width:${Math.max(0,value/max*100)}%"></i>`}</span><b>${parkingFmt(value,2)}</b></span>`;
+function parkingRatioBar(label,value,max,kind,spaces){
+  return `<span class="parking-ratio-line"><span>${label}</span><span class="parking-track" aria-hidden="true">${value===null?'':`<i class="parking-color-${kind}" style="width:${Math.max(0,value/max*100)}%"></i>`}</span><b title="${label} parking ratio">${parkingFmt(value,2)}</b><b class="parking-space-count" title="${label==='Existing'?'Existing parking spaces':'Estimated required parking spaces'}">${parkingFmt(spaces)}</b></span>`;
+}
+function parkingComparisonCard(d,max){
+  const total=d.infillAreas?.total??null;
+  return `<article class="parking-comparison-item" data-parking-open="${escapeHTML(rowId(d.row))}">
+    <button type="button" class="parking-comparison-trigger" aria-haspopup="dialog" aria-label="View property details for ${escapeHTML(displayTitle(d.row))}">
+      <span class="parking-comparison-layout">
+        <span class="parking-comparison-ratios">
+          <span class="parking-comparison-head"><strong class="parking-jump">${escapeHTML(displayTitle(d.row))} <span class="parking-open-indicator" aria-hidden="true">↗</span></strong></span>
+          <span class="parking-ratio-line parking-ratio-header" aria-hidden="true"><span></span><span></span><span>Ratio</span><span>Spaces</span></span>
+          ${parkingRatioBar('Existing',d.existingRatio,max,'existing',d.existing)}
+          ${parkingRatioBar('Zoning',d.requiredRatio,max,'required',d.required)}
+        </span>
+        <span class="parking-comparison-summary">
+          <span class="parking-comparison-stat parking-delta parking-delta-${d.status}"><span class="parking-stat-label">Δ Parking spaces</span><strong title="${PARKING_STATUS[d.status]}">${parkingSigned(d.surplus)}</strong><small>${d.surplus===null?'Not assessed':'spaces'}</small></span>
+          <span class="parking-comparison-stat parking-surplus-area"><span class="parking-stat-label">Total surplus area (SF)</span><strong>${parkingFmt(total)}</strong><small>${total===null?'Not assessed':'SF'}</small></span>
+        </span>
+      </span>
+    </button>${parkingZoningSource(d.row)}</article>`;
 }
 function parkingZoningSource(row){
   const requirement=str(row.Zoning_Original_Parking_Requirement);
@@ -1345,7 +1363,7 @@ function parkingMetric(label,value,extra=''){
 }
 // Research caveats from the prior review; no override of the user's benchmark values.
 function parkingSiteCaveat(row){
-  const notes={N2:'OSJL owns the building only; the surrounding parking lot is under separate ownership. Excluded from parking-based infill assessment.',N3:'Historical site-specific parking variance: the standard benchmark does not represent the approved parking count. Employee parking may also be required.',OSJL107:'The zoning benchmark is based on sales area; storage area is subject to a different standard.',OSJL137:'Shopping-center benchmark is provisional; confirm the zoning district and approved use classification.',OSJL145:'Benchmark is provisional and based on a historical site plan; confirm the current ordinance.',OSJL072:'The benchmark uses net floor area rather than GLA.',OSJL121:'OSJL owns the building only; the surrounding parking lot is under separate ownership. Excluded from parking-based infill assessment.',OSJL134:'Confirm retail versus shopping-center classification and the matching parcel / parking scope.',OSJL096:'No recorded minimum parking requirement; retain operational parking. This is a preliminary scenario estimate, not a development proposal.',OSJL149:'Confirm standalone retail versus shopping-center classification and the parking / GLA scope.',OSJL074:'The ordinance also contains a fixed base parking requirement; the ratio-only model is approximate.',OSJL156:'Confirm actual municipal jurisdiction and applicable current parking standard.',OSJL165:'The benchmark is based on retail sales area rather than total GLA.'};
+  const notes={N2:'OSJL owns the building only; the surrounding parking lot is under separate ownership. Excluded from parking-based infill assessment.',N3:'Historical site-specific parking variance: the standard benchmark does not represent the approved parking count. Employee parking may also be required.',OSJL107:'The zoning benchmark is based on sales area; storage area is subject to a different standard.',OSJL137:'Shopping-center benchmark is provisional; confirm the zoning district and approved use classification.',OSJL145:'Benchmark is provisional and based on a historical site plan; confirm the current ordinance.',OSJL072:'The benchmark uses net floor area rather than GLA.',OSJL121:'OSJL owns the building only; the surrounding parking lot is under separate ownership. Excluded from parking-based infill assessment.',OSJL134:'Confirm retail versus shopping-center classification and the matching parcel / parking scope.',OSJL149:'Confirm standalone retail versus shopping-center classification and the parking / GLA scope.',OSJL074:'The ordinance also contains a fixed base parking requirement; the ratio-only model is approximate.',OSJL156:'Confirm actual municipal jurisdiction and applicable current parking standard.',OSJL165:'The benchmark is based on retail sales area rather than total GLA.'};
   return notes[rowId(row)]||'';
 }
 function parkingPropertyCard(d,modal=false){
@@ -1353,16 +1371,15 @@ function parkingPropertyCard(d,modal=false){
   const valid=str(row.Latitude)&&str(row.Longitude)&&Number.isFinite(lat)&&Number.isFinite(lng)&&Math.abs(lat)<=90&&Math.abs(lng)<=180;
   const sat=valid?`<div class="card-satellite-map parking-satellite" data-lat="${lat}" data-lng="${lng}" data-zoom="${modal?17:16}" role="region" aria-label="Satellite map of ${escapeHTML(loc)}"></div>`:'<div class="parking-satellite parking-map-missing">Satellite coordinates unavailable</div>';
   const note=parkingSiteCaveat(row),area=d.area===null?'N/A':parkingFmt(d.area)+' SF';
-  return `<article ${modal?'':`id="${escapeHTML(parkingCardId(row))}"`} class="parking-property-card" tabindex="-1">${sat}<div class="parking-card-body"><div class="parking-card-top"><span class="classification-id">${escapeHTML(rowId(row))}</span><span class="parking-status parking-status-${d.status}">${PARKING_STATUS[d.status]}</span></div><h4>${escapeHTML(loc)}</h4><p class="parking-address">${escapeHTML(addr)}</p><div class="classification-tags">${str(row.Property_Typology)?classificationChip(row.Property_Typology,'scope'):''}${str(row.Tenant_Mix_Type)?classificationChip(row.Tenant_Mix_Type,'mix'):''}${residentialProximityBadge(row)}${classificationChip(infillLabel(row),'scope')}</div><div class="parking-card-metrics">${parkingMetric('Total GLA',d.gla===null?'N/A':parkingFmt(d.gla,Number.isInteger(d.gla)?0:2)+' SF')}${parkingMetric('Existing spaces',parkingFmt(d.existing))}${parkingMetric('Existing ratio',parkingFmt(d.existingRatio,2))}${parkingMetric('Zoning ratio',parkingFmt(d.requiredRatio,2))}${parkingMetric('Est. required spaces',parkingFmt(d.required))}${parkingMetric('Est. surplus spaces',parkingSigned(d.surplus),'parking-metric-'+d.status)}</div><div class="parking-card-area"><span>ESTIMATED ADDITIONAL RETAIL AREA (60% SCENARIO)</span><strong>${area}</strong></div>${note?`<p class="parking-site-note">${escapeHTML(note)}</p>`:''}<details class="parking-card-more" ${modal?'open':''}><summary>More property information</summary><dl class="classification-detail-list">${(modal?[['Property_Ownership_Type','Ownership type'],['Ownership_Scope','Ownership scope'],['Property_Typology','Property typology'],...PORTFOLIO_FIELDS,['Renovation','Renovation'],['Record_Type','Record type'],['Store_ID','Store ID'],['Property_Record_ID','Property record ID'],['Portfolio_Group','Portfolio group'],['Residential_Cluster_Proximity','Residential proximity']]:[['Property_Ownership_Type','Ownership type'],['Ownership_Scope','Ownership scope'],['Retail_Center_Type','Retail center layout'],['Tenants','Tenants'],['Land_Area_Acres','Land area','acres'],['Renovation','Renovation']]).filter(([k])=>str(row[k])).map(([k,l,f])=>`<div class="classification-detail-field"><dt>${escapeHTML(l)}</dt><dd>${escapeHTML(formatted(row[k],f))}</dd></div>`).join('')}</dl>${modal?`<div class="card-media-slot"></div><div class="classification-links">${[['Acquisition_Source_URL','Acquisition source'],['Secondary_Source_URL','Secondary source']].filter(([k])=>/^https?:\/\//i.test(str(row[k]))).map(([k,l])=>`<a href="${escapeHTML(row[k])}" target="_blank" rel="noopener noreferrer">${escapeHTML(l)} ↗</a>`).join('')}</div>`:''}</details><a class="parking-map-link" href="${escapeHTML(safeLink(addr,row))}" target="_blank" rel="noopener noreferrer">Open in Google Maps ↗</a></div></article>`;
+  return `<article ${modal?'':`id="${escapeHTML(parkingCardId(row))}"`} class="parking-property-card" tabindex="-1">${sat}<div class="parking-card-body"><div class="parking-card-top"><span class="classification-id">${escapeHTML(rowId(row))}</span><span class="parking-status parking-status-${d.status}">${PARKING_STATUS[d.status]}</span></div><h4>${escapeHTML(loc)}</h4><p class="parking-address">${escapeHTML(addr)}</p><div class="classification-tags">${str(row.Property_Typology)?classificationChip(row.Property_Typology,'scope'):''}${str(row.Tenant_Mix_Type)?classificationChip(row.Tenant_Mix_Type,'mix'):''}${residentialProximityBadge(row)}${classificationChip(infillLabel(row),'scope')}</div><div class="parking-card-metrics">${parkingMetric('Total GLA',d.gla===null?'N/A':parkingFmt(d.gla,Number.isInteger(d.gla)?0:2)+' SF')}${parkingMetric('Existing spaces',parkingFmt(d.existing))}${parkingMetric('Existing ratio',parkingFmt(d.existingRatio,2))}${parkingMetric('Zoning ratio',parkingFmt(d.requiredRatio,2))}${parkingMetric('Est. required spaces',parkingFmt(d.required))}${parkingMetric('Est. surplus spaces',parkingSigned(d.surplus),'parking-metric-'+d.status)}</div><div class="parking-card-area"><span>THEORETICAL ADDITIONAL RETAIL AREA</span><strong>${area}</strong></div>${note?`<p class="parking-site-note">${escapeHTML(note)}</p>`:''}<details class="parking-card-more" ${modal?'open':''}><summary>More property information</summary><dl class="classification-detail-list">${(modal?[['Property_Ownership_Type','Ownership type'],['Ownership_Scope','Ownership scope'],['Property_Typology','Property typology'],...PORTFOLIO_FIELDS,['Renovation','Renovation'],['Record_Type','Record type'],['Store_ID','Store ID'],['Property_Record_ID','Property record ID'],['Portfolio_Group','Portfolio group'],['Residential_Cluster_Proximity','Residential proximity']]:[['Property_Ownership_Type','Ownership type'],['Ownership_Scope','Ownership scope'],['Retail_Center_Type','Retail center layout'],['Tenants','Tenants'],['Land_Area_Acres','Land area','acres'],['Renovation','Renovation']]).filter(([k])=>str(row[k])).map(([k,l,f])=>`<div class="classification-detail-field"><dt>${escapeHTML(l)}</dt><dd>${escapeHTML(formatted(row[k],f))}</dd></div>`).join('')}</dl>${modal?`<div class="card-media-slot"></div><div class="classification-links">${[['Acquisition_Source_URL','Acquisition source'],['Secondary_Source_URL','Secondary source']].filter(([k])=>/^https?:\/\//i.test(str(row[k]))).map(([k,l])=>`<a href="${escapeHTML(row[k])}" target="_blank" rel="noopener noreferrer">${escapeHTML(l)} ↗</a>`).join('')}</div>`:''}</details><a class="parking-map-link" href="${escapeHTML(safeLink(addr,row))}" target="_blank" rel="noopener noreferrer">Open in Google Maps ↗</a></div></article>`;
 }
-// Section 03: a gross surplus parking area equivalent and a conservative
-// single-story retail scenario, derived from the existing CSV metrics.
+// Sections 02–04: gross surplus parking area equivalent and theoretical
+// single-story retail capacity, derived from the existing CSV metrics.
 const INFILL_PARKING_AREA_PER_SPACE=300;
-const INFILL_PLANNING_FACTOR=0.60;
 function parkingInfillAreas(d){
   if(!Number.isFinite(d.surplus)||!Number.isFinite(d.requiredRatio)||d.requiredRatio<0)return null;
   const total=Math.max(0,d.surplus)*INFILL_PARKING_AREA_PER_SPACE;
-  const retail=Math.floor(total/(1+d.requiredRatio*INFILL_PARKING_AREA_PER_SPACE/1000)*INFILL_PLANNING_FACTOR);
+  const retail=Math.floor(total/(1+d.requiredRatio*INFILL_PARKING_AREA_PER_SPACE/1000));
   return {total,retail,remaining:total-retail};
 }
 let parkingRankingObserver=null;
@@ -1378,12 +1395,12 @@ function renderParkingRanking(records){
   const ranked=records
     .filter(d=>d.infillAreas&&d.infillAreas.total>0)
     .sort((a,b)=>b.infillAreas.retail-a.infillAreas.retail||parkingCompare(a,b,'area'));
-  const visible=parkingShowAll?ranked:ranked.slice(0,10);
+  const visible=ranked;
   const max=Math.max(1,...ranked.map(d=>d.infillAreas.total));
   const target=$('parking-ranking');
   target.innerHTML=visible.length?visible.map((d,i)=>{
     const {total,retail,remaining}=d.infillAreas;
-    const label=`${displayTitle(d.row)}: estimated retail area ${parkingFmt(retail)} SF; remaining area equivalent ${parkingFmt(remaining)} SF; total surplus parking area equivalent ${parkingFmt(total)} SF`;
+    const label=`${displayTitle(d.row)}: theoretical additional retail area ${parkingFmt(retail)} SF; remaining area equivalent ${parkingFmt(remaining)} SF; total surplus parking area equivalent ${parkingFmt(total)} SF`;
     return `<div class="parking-rank-row parking-area-rank-row"><span class="parking-rank-number">${String(i+1).padStart(2,'0')}</span>${parkingJumpButton(d.row)}<div class="parking-area-plot" role="img" aria-label="${escapeHTML(label)}"><div class="parking-area-scale" aria-hidden="true"><div class="parking-area-bar" style="width:${total/max*100}%"><div class="parking-area-segment parking-area-retail" style="width:${retail/total*100}%"><span>${parkingFmt(retail)} SF</span></div><div class="parking-area-segment parking-area-remaining" style="width:${remaining/total*100}%"><span>${parkingFmt(remaining)} SF</span></div></div></div><div class="parking-area-label-fallback" aria-hidden="true"><span class="parking-area-fallback-retail"><i></i>${parkingFmt(retail)} SF</span><span class="parking-area-fallback-remaining"><i></i>${parkingFmt(remaining)} SF</span></div></div><strong title="Total surplus parking area equivalent">${parkingFmt(total)} SF</strong></div>`;
   }).join(''):'<div class="empty-state">No positive surplus area estimates for the selected properties.</div>';
   const plots=[...target.querySelectorAll('.parking-area-plot')];
@@ -1392,7 +1409,7 @@ function renderParkingRanking(records){
     parkingRankingObserver=new ResizeObserver(entries=>entries.forEach(entry=>fitParkingRankLabels(entry.target)));
     plots.forEach(plot=>parkingRankingObserver.observe(plot));
   }
-  const toggle=$('parking-ranking-toggle');toggle.hidden=ranked.length<=10;toggle.textContent=parkingShowAll?'Show top 10':`Show all ${ranked.length} ranked properties`;toggle.setAttribute('aria-expanded',String(parkingShowAll));
+  const toggle=$('parking-ranking-toggle');toggle.hidden=true;toggle.textContent=parkingShowAll?'Show top 10':`Show all ${ranked.length} ranked properties`;toggle.setAttribute('aria-expanded',String(parkingShowAll));
 }
 function parkingFiltered(records){
   const query=$('parking-search').value.trim().toLowerCase(),filter=$('parking-filter').value,sort=$('parking-sort').value;
@@ -1403,7 +1420,7 @@ function renderParking(){
   $('parking-total').textContent=$('tab-parking-count').textContent=labelLocationCount(records.length);
   parkingOverview(records);$('parking-visible').textContent=`${filtered.length} of ${records.length} properties shown`;
   const max=Math.max(1,...records.flatMap(d=>[d.existingRatio??0,d.requiredRatio??0]));
-  $('parking-comparison').innerHTML=filtered.length?filtered.map(d=>`<article class="parking-comparison-item" data-parking-open="${escapeHTML(rowId(d.row))}"><button type="button" class="parking-comparison-trigger" aria-haspopup="dialog" aria-label="View property details for ${escapeHTML(displayTitle(d.row))}"><span class="parking-comparison-head"><strong class="parking-jump">${escapeHTML(displayTitle(d.row))} <span class="parking-open-indicator" aria-hidden="true">↗</span></strong><span class="parking-status parking-status-${d.status}">${d.surplus===null?'Not assessed':parkingSigned(d.surplus)+' spaces'}</span></span>${parkingRatioBar('Existing',d.existingRatio,max,'existing')}${parkingRatioBar('Zoning',d.requiredRatio,max,'required')}</button>${parkingZoningSource(d.row)}</article>`).join(''):'<div class="empty-state">No matching properties.</div>';
+  $('parking-comparison').innerHTML=filtered.length?filtered.map(d=>parkingComparisonCard(d,max)).join(''):'<div class="empty-state">No matching properties.</div>';
   renderParkingRanking(filtered);renderParkingPropertyGroups(filtered);
   if($('parking-modal').open){const row=records.find(d=>rowId(d.row)===parkingModalId);if(row)renderParkingModal(row);else closeParkingModal();}
 }

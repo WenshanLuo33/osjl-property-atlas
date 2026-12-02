@@ -1101,10 +1101,10 @@ body.parking-modal-open{overflow:hidden}
 .parking-zoning-reference a{display:inline-block;font-size:10px;font-weight:650;color:var(--accent-dark);text-decoration:underline;text-underline-offset:2px;cursor:pointer}
 .parking-zoning-unverified{color:#80654e}
 
-/* Section 03 / gross parking area equivalent and 60% infill scenario. */
+/* Section 03 / gross parking area equivalent and theoretical infill capacity. */
 .parking-area-legend{margin-top:20px;gap:8px 24px}
-.parking-area-retail{background:#bb4057;color:#fff}
-.parking-area-remaining{background:#d9d5d6;color:#4e4446}
+.parking-area-retail{background:#365f91;color:#fff}
+.parking-area-remaining{background:#c6d8eb;color:#263f5d}
 .parking-area-rank-header,.parking-area-rank-row{display:grid;grid-template-columns:28px minmax(120px,175px) minmax(0,1fr) 124px;align-items:center;gap:12px}
 .parking-area-rank-header{font-size:10px;font-weight:760;color:var(--ink-soft);padding:8px 0;border-bottom:1px solid var(--line);margin-bottom:7px}
 .parking-area-rank-header>span:last-child{text-align:right}
@@ -1118,8 +1118,9 @@ body.parking-modal-open{overflow:hidden}
 .parking-area-label-fallback{display:flex;gap:5px 14px;flex-wrap:wrap;font-size:10px;line-height:1.4;font-weight:730;font-variant-numeric:tabular-nums;margin-top:4px}
 .parking-area-label-fallback>span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
 .parking-area-label-fallback i{width:8px;height:8px;border-radius:2px;background:currentColor}
-.parking-area-fallback-retail{color:#a22b44}
-.parking-area-fallback-remaining{color:#6c6264}
+.parking-area-fallback-retail{color:#365f91}
+.parking-area-fallback-remaining{color:#405e7e}
+.parking-area-fallback-remaining i{background:#c6d8eb}
 .parking-area-labels-inside .parking-area-label-fallback{display:none}
 .parking-area-rank-row>strong{font-weight:800;text-align:right;color:var(--ink);white-space:nowrap}
 @media(max-width:680px){
@@ -1129,4 +1130,29 @@ body.parking-modal-open{overflow:hidden}
  .parking-area-rank-row>.parking-jump{grid-column:2;grid-row:1}
  .parking-area-rank-row>.parking-area-plot{grid-column:2/4;grid-row:2}
  .parking-area-rank-row>strong{grid-column:3;grid-row:1;font-size:11px}
+}
+
+
+/* Section 02 — ratio, actual space counts, signed delta and gross surplus SF. */
+#parking-comparison .parking-comparison-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,230px);gap:14px;align-items:center}
+#parking-comparison .parking-comparison-ratios{display:block;min-width:0}
+#parking-comparison .parking-comparison-head{margin-bottom:3px}
+#parking-comparison .parking-ratio-line{grid-template-columns:46px minmax(0,1fr) 40px 55px;gap:7px}
+#parking-comparison .parking-ratio-header{font-size:9px;color:var(--muted);font-weight:700;text-align:right;margin-top:0}
+#parking-comparison .parking-ratio-line b{white-space:nowrap}
+#parking-comparison .parking-space-count{border-left:1px solid var(--line);padding-left:6px}
+#parking-comparison .parking-comparison-summary{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);align-items:stretch;min-width:0}
+#parking-comparison .parking-comparison-stat{display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:3px;min-width:0;border-left:1px solid var(--line);padding:5px 6px}
+#parking-comparison .parking-stat-label{font-size:9px;line-height:1.25;font-weight:700;color:var(--ink-soft)}
+#parking-comparison .parking-comparison-stat strong{font-size:clamp(16px,1.4vw,22px);line-height:1.15;font-weight:800;letter-spacing:-.4px;font-variant-numeric:tabular-nums;white-space:nowrap}
+#parking-comparison .parking-comparison-stat small{font-size:10px;color:var(--muted)}
+#parking-comparison .parking-delta-surplus strong{color:var(--accent-dark)}
+#parking-comparison .parking-delta-below strong{color:#655462}
+#parking-comparison .parking-delta-na strong{color:var(--muted)}
+@media(max-width:1180px){#parking-comparison{grid-template-columns:1fr}}
+@media(max-width:580px){
+ #parking-comparison .parking-comparison-layout{grid-template-columns:minmax(0,1fr);gap:10px}
+ #parking-comparison .parking-comparison-summary{border-top:1px solid var(--line);padding-top:8px}
+ #parking-comparison .parking-comparison-stat:first-child{border-left:0}
+ #parking-comparison .parking-comparison-stat strong{font-size:20px}
 }
