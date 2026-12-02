@@ -1050,11 +1050,8 @@ body.tenant-guide-modal-open{overflow:hidden}
 .parking-method-body{max-width:none}
 .parking-strategies{grid-template-columns:repeat(3,minmax(0,1fr))}
 .parking-strategies .parking-strategy{border:1px solid var(--line);border-radius:8px;background:#fcfafb;padding:12px;display:grid;gap:8px;min-width:0;text-align:center;color:var(--ink);font:inherit;align-content:start}
-.parking-strategy:hover,.parking-strategy[aria-pressed="true"]{background:#fff0f3;border-color:#d896a2}
 .parking-strategy-count{font-size:11px;font-weight:750;color:var(--accent-dark)}
 .parking-infill-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:9px;margin-bottom:18px}
-.parking-infill-toolbar label{font-size:11px;font-weight:750;color:var(--ink-soft)}
-.parking-infill-toolbar select{width:auto;max-width:100%;min-width:190px}
 .parking-infill-toolbar .parking-subtle{margin-left:auto}
 .parking-infill-groups{display:grid;gap:20px}
 .parking-infill-group{min-width:0;border-top:1px solid var(--line);padding-top:15px}
@@ -1075,17 +1072,15 @@ body.parking-modal-open{overflow:hidden}
 .parking-modal-content .parking-card-more .classification-detail-list{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:20px}
 .parking-modal-content .parking-card-more>summary{display:none}
 .parking-modal-content .card-media-slot:empty,.parking-modal-content .classification-links:empty{display:none}
-@media(max-width:620px){.parking-strategies{grid-template-columns:1fr}.parking-strategy svg{max-height:95px}.parking-modal-content{padding:9px}.parking-modal-header{padding:12px}.parking-modal-content .parking-satellite{height:240px}.parking-modal-content .parking-card-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.parking-modal-content .parking-card-more .classification-detail-list{grid-template-columns:1fr}.parking-infill-toolbar .parking-subtle{margin-left:0}.parking-infill-toolbar select{flex:1 1 auto}}
+@media(max-width:620px){.parking-strategies{grid-template-columns:1fr}.parking-strategy svg{max-height:95px}.parking-modal-content{padding:9px}.parking-modal-header{padding:12px}.parking-modal-content .parking-satellite{height:240px}.parking-modal-content .parking-card-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.parking-modal-content .parking-card-more .classification-detail-list{grid-template-columns:1fr}.parking-infill-toolbar .parking-subtle{margin-left:0}}
 
 /* Tab 08 revision 3: strategy diagram and its assigned properties share one vertical column. */
 #parking-strategy-columns{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;align-items:start}
-#parking-strategy-columns.parking-single-strategy{grid-template-columns:minmax(0,1fr)}
 .parking-infill-column{display:flex;flex-direction:column;gap:12px;min-width:0;padding:10px;background:#faf7f8;border:1px solid var(--line);border-radius:11px}
 .parking-infill-column>.parking-strategy{width:100%;min-height:178px;grid-template-rows:112px auto auto;align-items:center}
 .parking-infill-column>.parking-strategy svg{height:112px;max-height:112px}
 .parking-infill-column>.parking-strategy strong{font-size:13px;line-height:1.35}
 .parking-infill-column>.parking-infill-stack{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-content:start}
-.parking-single-strategy .parking-infill-column{max-width:560px;width:100%;justify-self:start}
 .parking-infill-column .empty-state{border:1px dashed var(--line);border-radius:7px;background:white;padding:16px;font-size:11px}
 .parking-infill-other{display:grid;gap:18px;min-width:0}
 .parking-legend{align-items:flex-start;line-height:1.5}

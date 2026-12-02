@@ -1425,22 +1425,12 @@ function renderParking(){
   if($('parking-modal').open){const row=records.find(d=>rowId(d.row)===parkingModalId);if(row)renderParkingModal(row);else closeParkingModal();}
 }
 function renderParkingPropertyGroups(filtered){
-  const filter=$('parking-infill-filter').value;
-  const groups=INFILL_TYPES;
-  const grouped=groups.map(g=>({...g,records:filtered.filter(d=>infillKind(d.row)===g.key)}));
-  for(const g of grouped.slice(0,3))$('infill-count-'+g.key).textContent=`${g.records.length} ${g.records.length===1?'property':'properties'}`;
-  document.querySelectorAll('.parking-strategy').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.infill===filter)));
-  const visible=grouped.filter(g=>filter==='all'||filter===g.key);
-  $('parking-infill-visible').textContent=`${visible.reduce((n,g)=>n+g.records.length,0)} properties shown`;
+  const grouped=INFILL_TYPES.map(g=>({...g,records:filtered.filter(d=>infillKind(d.row)===g.key)}));
+  $('parking-infill-visible').textContent=`${grouped.reduce((n,g)=>n+g.records.length,0)} properties shown`;
   disposeCardMaps();
-  const cardsFor=g=>g.records.length?g.records.map(d=>parkingPropertyCard(d)).join(''):'<div class="empty-state">No properties assigned to this category.</div>';
-  const columns=grouped.slice(0,3);
-  $('parking-strategy-columns').hidden=!columns.some(g=>filter==='all'||filter===g.key);
-  $('parking-strategy-columns').classList.toggle('parking-single-strategy',columns.some(g=>filter===g.key));
-  for(const g of columns){
-    const column=document.querySelector(`[data-infill-column="${g.key}"]`),show=filter==='all'||filter===g.key;
-    column.hidden=!show;
-    $('infill-stack-'+g.key).innerHTML=show?cardsFor(g):'';
+  for(const g of grouped){
+    $('infill-count-'+g.key).textContent=`${g.records.length} ${g.records.length===1?'property':'properties'}`;
+    $('infill-stack-'+g.key).innerHTML=g.records.length?g.records.map(d=>parkingPropertyCard(d)).join(''):'<div class="empty-state">No properties assigned to this category.</div>';
   }
   if(typeof L==='undefined')$('parking-cards').querySelectorAll('.parking-satellite[data-lat]').forEach(el=>{el.textContent='Satellite map unavailable. Use the Google Maps link below.';el.classList.add('parking-map-missing');});
   observeCardSatellites('page-parking');
@@ -1472,10 +1462,7 @@ function closeParkingModal(restoreFocus=true){
 function initParking(){
   for(const [id,event] of [['parking-search','input'],['parking-filter','change'],['parking-sort','change']])$(id).addEventListener(event,renderParking);
   $('parking-ranking-toggle').addEventListener('click',()=>{parkingShowAll=!parkingShowAll;renderParkingRanking(parkingFiltered(parkingStudyRows().map(parkingRecord)));});
-  const updateGroups=()=>renderParkingPropertyGroups(parkingFiltered(parkingStudyRows().map(parkingRecord)));
-  $('parking-infill-filter').addEventListener('change',updateGroups);
   $('page-parking').addEventListener('click',event=>{
-    const strategy=event.target.closest('[data-infill]');if(strategy){const select=$('parking-infill-filter');select.value=select.value===strategy.dataset.infill?'all':strategy.dataset.infill;updateGroups();return;}
     if(event.target.closest('.parking-zoning-reference a'))return;
     const opener=event.target.closest('[data-parking-open]');if(opener){openParkingModal(propertyRows.find(r=>rowId(r)===opener.dataset.parkingOpen),opener);return;}
     const button=event.target.closest('[data-parking-jump]');if(!button)return;
