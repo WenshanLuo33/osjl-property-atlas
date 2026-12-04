@@ -193,7 +193,13 @@ function ensureMap(){
   const satellite=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{
     maxZoom:19,attribution:'Imagery © Esri and contributors'
   });
-  map=L.map('map',{zoomControl:true,layers:[grayscale],preferCanvas:true}).setView([41.3,-72.8],CONFIG.defaultZoom);
+  map=L.map('map',{
+    zoomControl:true,
+    layers:[grayscale],
+    preferCanvas:true,
+    zoomSnap:0.25,
+    zoomDelta:0.25
+}).setView([41.3,-72.8],CONFIG.defaultZoom);
   L.control.layers({'Grayscale street map':grayscale,'Satellite':satellite},null,{position:'topright',collapsed:false}).addTo(map);
   markerLayer=L.layerGroup().addTo(map);
 }
@@ -216,7 +222,7 @@ function makeMarkers(){
     markers.push({marker,row});
   });
   if(!hasInitialBounds&&markers.length){
-    map.fitBounds(L.latLngBounds(markers.map(m=>m.marker.getLatLng())),{padding:[35,35],maxZoom:9});
+    map.fitBounds(L.latLngBounds(markers.map(m=>m.marker.getLatLng())),{padding:[20,20],maxZoom:9});
     hasInitialBounds=true;
   }
   updateVisibleMarkers();
