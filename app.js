@@ -433,7 +433,7 @@ function renderRenovation(){
     for(const owner of OWNER_TYPES.filter(t=>t.key!=='Unknown')){
       const group=items.filter(row=>normOwner(row.Property_Ownership_Type)===owner.key);
       if(!group.length)continue;
-      const outer=document.createElement('details');outer.className='reno-owner-details';
+      const outer=document.createElement('details');outer.className='reno-owner-details';outer.open=true;
       const heading=document.createElement('summary');heading.className='reno-owner-summary';
       heading.innerHTML=`<span class="legend-circle" style="background:${owner.color}"></span><strong>${escapeHTML(owner.label)}</strong><span class="reno-owner-count">${group.length}</span><span class="reno-chevron">⌄</span>`;
       outer.appendChild(heading);
